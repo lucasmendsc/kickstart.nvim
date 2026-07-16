@@ -164,10 +164,6 @@ vim.opt.scrolloff = 10
 -- Clear highlights on search when pressing <Esc> in normal mode
 --  See `:help hlsearch`
 vim.keymap.set('n', '<Esc>', '<cmd>nohlsearch<CR>')
-
--- Diagnostic keymaps
-vim.keymap.set('n', '<leader>q', vim.diagnostic.setloclist, { desc = 'Open diagnostic [Q]uickfix list' })
-
 -- Exit terminal mode in the builtin terminal with a shortcut that is a bit easier
 -- for people to discover. Otherwise, you normally need to press <C-\><C-n>, which
 -- is not what someone will guess without a bit more experience.
@@ -240,7 +236,31 @@ require('lazy').setup({
   'theHamsta/nvim-dap-virtual-text',
   'nvim-telescope/telescope-dap.nvim',
   'nvim-web-devicons',
+  'numToStr/Comment.nvim',
   { 'kosayoda/nvim-lightbulb' },
+  {
+  "norcalli/nvim-colorizer.lua",
+    config = function()
+      require("colorizer").setup({
+        "css",
+        "javascript",
+        "typescript",
+        "html",
+      })
+    end
+  },
+  {
+    "akinsho/git-conflict.nvim",
+    version = "*",
+    lazy = false,        -- 🔴 THIS IS THE IMPORTANT PART
+    config = true,
+  },
+  {
+    'echasnovski/mini.comment',
+    config = function()
+      require('mini.comment').setup()
+    end,
+  },
   {
   "folke/trouble.nvim",
     opts = {}, -- for default options, refer to the configuration section for custom setup.
@@ -451,6 +471,20 @@ require('lazy').setup({
       -- [[ Configure Telescope ]]
       -- See `:help telescope` and `:help telescope.setup()`
       require('telescope').setup {
+        defaults = {
+          preview = {
+            treesitter = false,
+          },
+          vimgrep_arguments = {
+            "rg",
+            "--color=never",
+            "--no-heading",
+            "--with-filename",
+            "--line-number",
+            "--column",
+            "--smart-case",
+          },
+        },
         -- You can put your default mappings / updates / etc. in here
         --  All the info you're looking for is in `:help telescope.setup()`
         --
@@ -479,20 +513,26 @@ require('lazy').setup({
         require('telescope.builtin').find_files({
           hidden = true,        -- Include hidden files
           no_ignore = true,     -- Ignore .gitignore settings
-          file_ignore_patterns = { ".git/", "/dist/", }, -- Exclude .git contents
+          file_ignore_patterns = { ".git/", "/dist/", "node_modules" }, -- Exclude .git contents
         })
       end, {
         desc = '[S]earch [F]iles',
       })
       vim.keymap.set('n', '<leader>ss', builtin.builtin, { desc = '[S]earch [S]elect Telescope' })
       vim.keymap.set('n', '<leader>sw', builtin.grep_string, { desc = '[S]earch current [W]ord' })
-      vim.keymap.set('n', '<leader>sg', builtin.live_grep, { desc = '[S]earch by [G]rep' })
+      vim.keymap.set('n', '<leader>sg', function()
+        require('telescope.builtin').live_grep({
+          additional_args = function()
+            return { '--fixed-strings' }
+          end,
+        })
+      end, { desc = '[S]earch by [G]rep (literal)' })
       vim.keymap.set('n', '<leader>sd', builtin.diagnostics, { desc = '[S]earch [D]iagnostics' })
       vim.keymap.set('n', '<leader>sr', builtin.resume, { desc = '[S]earch [R]esume' })
       vim.keymap.set('n', '<leader>s.', builtin.oldfiles, { desc = '[S]earch Recent Files ("." for repeat)' })
       vim.keymap.set('n', '<leader><leader>', builtin.buffers, { desc = '[ ] Find existing buffers' })
 
-      local builtin = require('telescope.builtin')
+local builtin = require('telescope.builtin')
 local actions = require('telescope.actions')
 local action_state = require('telescope.actions.state')
 local pickers = require('telescope.pickers')
@@ -552,7 +592,59 @@ end
       end, { desc = '[S]earch [N]eovim files' })
     end,
   },
+  {
+    "mfussenegger/nvim-dap",
+    dependencies = {
+      -- Interface gráfica para o DAP
+      "rcarriga/nvim-dap-ui",
+      "nvim-neotest/nvim-nio", -- Dependência do dap-ui
+      
+      -- Gerenciadores para instalar o debug adapter facilmente
+      "williamboman/mason.nvim",
+      "jay-babu/mason-nvim-dap.nvim",
+    },
+    config = function()
+      local dap = require("dap")
+      local dapui = require("dapui")
 
+      -- 1. Inicia a UI do DAP
+      dapui.setup()
+
+      -- Abre e fecha a UI automaticamente quando o debug começa/termina
+      dap.listeners.after.event_initialized["dapui_config"] = function() dapui.open() end
+      dap.listeners.before.event_terminated["dapui_config"] = function() dapui.close() end
+      dap.listeners.before.event_exited["dapui_config"] = function() dapui.close() end
+
+      -- 2. Configura o Mason para instalar o adaptador JS/Node automaticamente
+      require("mason").setup()
+      require("mason-nvim-dap").setup({
+        ensure_installed = { "js" }, -- Isso instala o `js-debug-adapter`
+        handlers = {}, -- Deixa o mason-nvim-dap cuidar da conexão com o adaptador
+      })
+
+      -- 3. Configuração de execução para Node.js (JavaScript e TypeScript)
+      local js_based_languages = { "typescript", "javascript", "typescriptreact" }
+
+      for _, language in ipairs(js_based_languages) do
+        dap.configurations[language] = {
+          {
+            type = "pwa-node",
+            request = "launch",
+            name = "Launch file",
+            program = "${file}",
+            cwd = "${workspaceFolder}",
+          },
+          {
+            type = "pwa-node",
+            request = "attach",
+            name = "Attach",
+            processId = require'dap.utils'.pick_process,
+            cwd = "${workspaceFolder}",
+          }
+        }
+      end
+    end
+  },
   -- LSP Plugins
   {
     -- `lazydev` configures Lua LSP for your Neovim config, runtime and plugins
@@ -957,8 +1049,6 @@ end
   { -- Highlight, edit, and navigate code
     'nvim-treesitter/nvim-treesitter',
     build = ':TSUpdate',
-    main = 'nvim-treesitter.configs', -- Sets main module to use for opts
-    -- [[ Configure Treesitter ]] See `:help nvim-treesitter`
     opts = {
       ensure_installed = { 'bash', 'c', 'diff', 'html', 'lua', 'luadoc', 'markdown', 'markdown_inline', 'query', 'vim', 'vimdoc' },
       -- Autoinstall languages that are not installed
@@ -1042,6 +1132,8 @@ require('nvim-tree').setup {
   },
   filters = {
     dotfiles = false,
+    git_ignored = false,
+    custom = {},
   },
   update_cwd = true,
   update_focused_file = {
@@ -1056,12 +1148,38 @@ vim.keymap.set('n', '<leader>n', ':BufferNext<CR>', { desc = 'Goes to next tab' 
 local dap = require 'dap'
 require('telescope').load_extension 'dap'
 
+-- ==========================================
+-- 1. ADAPTADORES (Quem faz o trabalho pesado)
+-- ==========================================
+
+-- Seu adaptador PHP (Mantido intacto)
 dap.adapters.php = {
   type = 'executable',
   command = 'node',
   args = { os.getenv 'HOME' .. '/vscode-php-debug/out/phpDebug.js' },
 }
 
+-- NOVO: Adaptador Node.js
+dap.adapters["pwa-node"] = {
+  type = "server",
+  host = "localhost",
+  port = "${port}",
+  executable = {
+    command = "node",
+    -- Caminho padrão onde o Mason instala o adaptador do Node
+    args = {
+      vim.fn.stdpath("data") .. "/mason/packages/js-debug-adapter/js-debug/src/dapDebugServer.js",
+      "${port}",
+    },
+  }
+}
+
+
+-- ==========================================
+-- 2. CONFIGURAÇÕES (Opções no menu do Neovim)
+-- ==========================================
+
+-- Sua configuração PHP (Mantida intacta)
 dap.configurations.php = {
   {
     type = 'php',
@@ -1071,7 +1189,29 @@ dap.configurations.php = {
   },
 }
 
-vim.keymap.set('n', '<F5>', function()
+-- NOVO: Configurações Node.js (Serve para JS e TS)
+local js_based_languages = { "typescript", "javascript", "typescriptreact" }
+
+for _, language in ipairs(js_based_languages) do
+  dap.configurations[language] = {
+    {
+      type = "pwa-node",
+      request = "launch",
+      name = "Launch file",       -- Inicia o arquivo atual
+      program = "${file}",
+      cwd = "${workspaceFolder}",
+    },
+    {
+      type = "pwa-node",
+      request = "attach",
+      name = "Attach to process", -- Conecta a um processo Node já rodando (ex: npm run dev)
+      processId = require'dap.utils'.pick_process,
+      cwd = "${workspaceFolder}",
+    }
+  }
+end
+
+vim.keymap.set('n', '<Leader>sd', function()
   require('dap').continue()
 end)
 vim.keymap.set('n', '<F10>', function()
@@ -1113,19 +1253,11 @@ vim.keymap.set('n', '<Leader>ds', function()
   widgets.centered_float(widgets.scopes)
 end)
 
--- Move line up or down with Alt + j/k in normal mode
-vim.api.nvim_set_keymap('n', '<A-j>', ':m .+1<CR>==', { noremap = true, silent = true })
-vim.api.nvim_set_keymap('n', '<A-k>', ':m .-2<CR>==', { noremap = true, silent = true })
-
--- Move selected lines up or down in visual mode
-vim.api.nvim_set_keymap('v', '<A-j>', ":m '>+1<CR>gv=gv", { noremap = true, silent = true })
-vim.api.nvim_set_keymap('v', '<A-k>', ":m '<-2<CR>gv=gv", { noremap = true, silent = true })
-
 local cmp = require'cmp'
 
 cmp.setup({
   mapping = {
-    ['<C-Space>'] = cmp.mapping.confirm({ select = true }), -- Confirm selected completion with Ctrl + Space
+    ["<CR>"]      = cmp.mapping.confirm({ select = true }), -- Enter (comum)
   },
 })
 
@@ -1143,7 +1275,54 @@ require("nvim-lightbulb").setup({
   autocmd = { enabled = true }
 })
 
+
+-- Show diagnostics for current line (popup)
+vim.keymap.set('n', '<leader>le', vim.diagnostic.open_float, { desc = 'Show line diagnostics' })
+
+-- Show diagnostics for the entire buffer in a location list
+vim.keymap.set('n', '<leader>q', vim.diagnostic.setloclist, { desc = 'Open diagnostic list' })
+
+-- Close diagnostic list (location list)
+vim.keymap.set('n', '<leader>qc', '<cmd>lclose<CR>', { desc = 'Close diagnostic list' })
+
+-- Jump between diagnostics
+vim.keymap.set('n', '[d', vim.diagnostic.goto_prev, { desc = 'Previous diagnostic' })
+vim.keymap.set('n', ']d', vim.diagnostic.goto_next, { desc = 'Next diagnostic' })
+
+-- Optional: Show all diagnostics inline (toggle)
+vim.keymap.set('n', '<leader>de', function()
+  vim.diagnostic.config({
+    virtual_text = not vim.diagnostic.config().virtual_text
+  })
+end, { desc = 'Toggle inline diagnostics' })
+
 vim.keymap.set('n', '<leader>ca', '<cmd>Lspsaga code_action<CR>', { desc = "Code Action" })
+
+-- Keep selection after indenting
+vim.keymap.set('v', '>', '>gv', { desc = 'Indent and reselect' })
+vim.keymap.set('v', '<', '<gv', { desc = 'Unindent and reselect' })
+
+
+-- Git conflicts
+vim.keymap.set("n", "<leader>co", "<cmd>GitConflictChooseOurs<CR>")
+vim.keymap.set("n", "<leader>ct", "<cmd>GitConflictChooseTheirs<CR>")
+vim.keymap.set("n", "<leader>cb", "<cmd>GitConflictChooseBoth<CR>")
+vim.keymap.set("n", "<leader>cn", "<cmd>GitConflictChooseNone<CR>")
+vim.keymap.set("n", "]x", "<cmd>GitConflictNext<CR>")
+vim.keymap.set("n", "[x", "<cmd>GitConflictPrev<CR>")
+
+-- Line mover
+vim.keymap.set("n", "<leader>J", ":m .+1<CR>==", { silent = true })
+vim.keymap.set("n", "<leader>K", ":m .-2<CR>==", { silent = true })
+vim.keymap.set("v", "<leader>J", ":m '>+1<CR>gv=gv", { silent = true })
+vim.keymap.set("v", "<leader>K", ":m '<-2<CR>gv=gv", { silent = true })
+
+vim.g.VM_default_mappings = 0
+
+-- Remap 'd' to not copy to the unnamed register
+vim.keymap.set({'n', 'v'}, 'd', '"_d')
+-- Remap 'dd' specifically for lines
+vim.keymap.set('n', 'dd', '"_dd')
 
 
 -- The line beneath this is called `modeline`. See `:help modeline`
