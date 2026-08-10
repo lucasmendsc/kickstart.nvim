@@ -229,15 +229,16 @@ require('lazy').setup({
   'github/copilot.vim',
   'tpope/vim-sleuth', -- Detect tabstop and shiftwidth automatically
   'nvim-tree/nvim-tree.lua',
-  'nvim-tree/nvim-web-devicons',
   'mg979/vim-visual-multi',
   'mfussenegger/nvim-dap',
   'rcarriga/nvim-dap-ui',
   'theHamsta/nvim-dap-virtual-text',
   'nvim-telescope/telescope-dap.nvim',
-  'nvim-web-devicons',
   'numToStr/Comment.nvim',
   { 'kosayoda/nvim-lightbulb' },
+  {
+    'nvim-tree/nvim-web-devicons',
+  },
   {
   "norcalli/nvim-colorizer.lua",
     config = function()
@@ -444,9 +445,6 @@ require('lazy').setup({
         end,
       },
       { 'nvim-telescope/telescope-ui-select.nvim' },
-
-      -- Useful for getting pretty icons, but requires a Nerd Font.
-      { 'nvim-tree/nvim-web-devicons', enabled = vim.g.have_nerd_font },
     },
     config = function()
       -- Telescope is a fuzzy finder that comes with a lot of different things that
@@ -1091,7 +1089,7 @@ end
   --
   --  Uncomment the following line and add your plugins to `lua/custom/plugins/*.lua` to get going.
   --    For additional information, see `:help lazy.nvim-lazy.nvim-structuring-your-plugins`
-  -- { import = 'custom.plugins' },
+  { import = 'custom.plugins' },
 }, {
   ui = {
     -- If you are using a Nerd Font: set icons to an empty table which will use the
@@ -1128,7 +1126,14 @@ require('nvim-tree').setup {
     width = 30,
   },
   renderer = {
-    group_empty = true,
+    icons = {
+      show = {
+        file = true,
+        folder = true,
+        folder_arrow = true,
+        git = true,
+      },
+    },
   },
   filters = {
     dotfiles = false,
